@@ -131,3 +131,84 @@ The frontend (Next.js) is designed to handle the stateless nature of the backend
     1.  State changing operations rely on the Authorization Bearer token (extracted from the cookie).
     2.  Cookies are set with `SameSite=Lax`, which prevents cross-site POST requests from sending the cookies in most modern browsers.
   * **Token Rotation:** On every refresh request, the backend revokes the old refresh token and issues a new one. This ensures that if a refresh token is stolen, it is only useful until the legitimate user uses it, at which point the thief's token becomes invalid (or vice versa, alerting the user via a sudden logout).
+
+# Architecture Overview
+```mermaid
+graph TD
+    subgraph Client_Side ["Client Side (Browser)"]
+        User[("User")]
+        
+        subgraph NextJS ["Next.js Frontend (Port 3000)"]
+            UI["UI Components (Pages/Dashboard)"]
+            Middleware["Middleware (Cookie Check)"]
+            API_Client["Axios Client (Interceptors)"]
+            AuthContext["Auth Context (State)"]
+        end
+    end
+
+    subgraph Server_Side ["Server Side (Port 8080)"]
+        subgraph SpringBoot ["Spring Boot Backend"]
+            SecurityChain["Security Filter Chain"]
+            AuthFilter["JWT Auth Filter"]
+            OAuthHandler["OAuth2 Success Handler"]
+            
+            subgraph Controllers
+                AuthCtrl["Auth Controller"]
+                ApiCtrl["API Controller"]
+            end
+            
+            subgraph Services
+                JWT_Svc["JWT Service"]
+                Refresh_Svc["Refresh Token Store"]
+                Local_Svc["Local Auth Service"]
+            end
+        end
+        
+        subgraph Database ["MongoDB"]
+            Coll_Users[("Users Collection")]
+            Coll_Refresh[("Refresh Tokens (TTL)")]
+            Coll_Invalid[("Invalidated Tokens (TTL)")]
+        end
+    end
+
+    subgraph External ["Identity Providers"]
+        GitHub["GitHub OAuth"]
+        Azure["Microsoft Entra ID"]
+    end
+
+    %% Flows
+    User --> UI
+    UI --> API_Client
+    
+    %% Authentication Request
+    API_Client -- "1. Login (Credentials)" --> AuthCtrl
+    UI -- "1. Login (OAuth Redirect)" --> SecurityChain
+    SecurityChain <--> GitHub
+    SecurityChain <--> Azure
+    
+    %% Token Generation
+    OAuthHandler -- "2. Generate Tokens" --> JWT_Svc
+    AuthCtrl -- "2. Generate Tokens" --> JWT_Svc
+    
+    %% Persistence
+    AuthCtrl --> Local_Svc
+    Local_Svc --> Coll_Users
+    OAuthHandler --> Refresh_Svc
+    AuthCtrl --> Refresh_Svc
+    Refresh_Svc -- "3. Store Refresh Token" --> Coll_Refresh
+    
+    %% Response
+    OAuthHandler -- "4. Set httpOnly Cookies (JWT + Refresh)" --> UI
+    AuthCtrl -- "4. Set httpOnly Cookies" --> API_Client
+    
+    %% Protected Request
+    API_Client -- "5. API Request + Cookies" --> AuthFilter
+    AuthFilter -- "6. Validate JWT / Check Blacklist" --> Refresh_Svc
+    Refresh_Svc <--> Coll_Invalid
+    AuthFilter --> ApiCtrl
+    
+    %% Token Refresh
+    API_Client -- "7. 401 Intercept -> /refresh" --> AuthCtrl
+    AuthCtrl -- "8. Validate & Rotate" --> Refresh_Svc
+    Refresh_Svc <--> Coll_Refresh
+```
