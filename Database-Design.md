@@ -44,7 +44,7 @@ The project uses **MongoDB**. This is a NoSQL database that stores data in flexi
 
 -----
 
-### **Database Diagram**
+# **4. Database Diagram**
 
 This diagram illustrates the schema structure and the logical links between collections.
 
