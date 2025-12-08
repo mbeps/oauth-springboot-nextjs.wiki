@@ -1,8 +1,4 @@
-Here is a comprehensive technical report detailing the authentication architecture and database schema of the project. This analysis is tailored for a software engineer, focusing on implementation specifics, security patterns, and data structures.
-
-### **Technical Report: Dual-Token OAuth & Local Authentication System**
-
-#### **1. System Architecture Overview**
+# **1. System Architecture Overview**
 
 The application implements a **Stateless Session Architecture** using JSON Web Tokens (JWT) and Reference Tokens (Refresh Tokens). It decouples the **Resource Server** (Spring Boot) from the **Client** (Next.js), relying on HTTP-standard mechanisms (Cookies, Headers) rather than server-side sessions.
 
@@ -12,11 +8,11 @@ The application implements a **Stateless Session Architecture** using JSON Web T
 
 -----
 
-#### **2. Authentication Flows**
+# **2. Authentication Flows**
 
 The system supports two distinct authentication strategies that converge into a unified session management flow.
 
-##### **2.1. OAuth 2.0 Authorization Code Flow**
+## **2.1. OAuth 2.0 Authorization Code Flow**
 
 The backend uses `spring-boot-starter-oauth2-client` to handle the OAuth handshake.
 
@@ -25,14 +21,14 @@ The backend uses `spring-boot-starter-oauth2-client` to handle the OAuth handsha
 3.  **Attribute Normalisation:** The `OAuth2AttributeExtractor` standardises provider-specific claims (e.g., mapping GitHub's `login` and Azure's `preferred_username` to a common identifier).
 4.  **Session Creation:** The `OAuth2AuthenticationSuccessHandler` generates the internal JWT and Refresh Token, sets them as cookies, and performs a client-side redirect to `/dashboard`.
 
-##### **2.2. Local Authentication Flow**
+## **2.2. Local Authentication Flow**
 
 1.  **Registration:** The `/api/auth/signup` endpoint accepts credentials, hashes the password using `BCrypt`, and stores the user in MongoDB.
 2.  **Login:** The `/api/auth/login` endpoint validates credentials. Upon success, it executes the same token generation logic as the OAuth handler, ensuring a consistent session structure regardless of the auth method.
 
 -----
 
-#### **3. Token Specifications & Security**
+# **3. Token Specifications & Security**
 
 The project implements a strict distinction between the "Access" token (stateless, short-lived) and the "Refresh" token (stateful, long-lived).
 
@@ -44,7 +40,7 @@ The project implements a strict distinction between the "Access" token (stateles
 | **Validation** | Cryptographic Signature Check | Database Lookup (Hash Check) |
 | **Revocable?** | No (until expiry) or via Blacklist | Yes (Immediate deletion) |
 
-##### **JWT Payload Structure**
+## **JWT Payload Structure**
 
 The `JwtService` embeds specific claims to allow the frontend and backend to identify the user without database lookups during the access token's life.
 
@@ -63,11 +59,11 @@ The `JwtService` embeds specific claims to allow the frontend and backend to ide
 
 -----
 
-#### **4. Database Schema Design**
+# **4. Database Schema Design**
 
 The persistence layer uses **MongoDB**. Below are the schema definitions for the three core collections.
 
-##### **4.1. Users Collection (`users`)**
+## **4.1. Users Collection (`users`)**
 
 Used primarily for local authentication. OAuth users are transient in memory unless a specific requirement forces persistence (not implemented in the current `OAuth2AuthenticationSuccessHandler`).
 
@@ -80,7 +76,7 @@ Used primarily for local authentication. OAuth users are transient in memory unl
 | `avatarUrl` | `String` | URL to profile image. | None |
 | `roles` | `List<String>` | Granted authorities (e.g., `["ROLE_USER"]`). | None |
 
-##### **4.2. Refresh Tokens Collection (`refresh_tokens`)**
+## **4.2. Refresh Tokens Collection (`refresh_tokens`)**
 
 This collection maintains the "session" state. It supports **Rotation** (detecting token theft) and **TTL Expiry** (auto-cleanup).
 
@@ -93,7 +89,7 @@ This collection maintains the "session" state. It supports **Rotation** (detecti
 | `createdAt` | `Date` | Audit timestamp for creation. | None |
 | `lastUsed` | `Date` | Timestamp of the last refresh operation. | None |
 
-##### **4.3. Invalidated Tokens Collection (`invalidated_access_tokens`)**
+## **4.3. Invalidated Tokens Collection (`invalidated_access_tokens`)**
 
 This acts as a "Blacklist" or "Deny List" for JWTs that have been logged out before their natural expiration.
 
@@ -108,7 +104,7 @@ This acts as a "Blacklist" or "Deny List" for JWTs that have been logged out bef
 
 -----
 
-#### **5. Frontend Integration & Silent Refresh**
+# **5. Frontend Integration & Silent Refresh**
 
 The frontend (Next.js) is designed to handle the stateless nature of the backend transparently.
 
@@ -128,7 +124,7 @@ The frontend (Next.js) is designed to handle the stateless nature of the backend
     4.  If refresh succeeds (browser sends `refresh_token` cookie, backend returns 200 and sets new `jwt` cookie), it replays the original request.
     5.  If refresh fails, it redirects the user to the login page.
 
-#### **6. Security Configuration Details**
+# **6. Security Configuration Details**
 
   * **CORS:** Configured in `SecurityConfig.java` to allow `http://localhost:3000` with `AllowedHeaders` (Content-Type, Authorization) and `AllowCredentials(true)`.
   * **CSRF:** Disabled in Spring Security. This is acceptable in this specific architecture because:
